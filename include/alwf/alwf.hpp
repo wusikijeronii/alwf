@@ -180,6 +180,8 @@ namespace alwf
     void run();
     void close_window();
     void minimize_window();
+    // Present a window opened in response to a user action.
+    void activate_window();
     // Start a native move from a primary pointer press on the custom titlebar.
     void begin_window_drag();
     // Update the initialized window on the UI thread. Size is the client area in pixels.

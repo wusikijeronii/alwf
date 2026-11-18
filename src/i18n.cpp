@@ -24,10 +24,12 @@ namespace alwf::locales
         _configthreadlocale(_ENABLE_PER_THREAD_LOCALE);
         const auto localeId = LocaleNameToLCID(reinterpret_cast<LPCWSTR>(wlocale.c_str()), LOCALE_ALLOW_NEUTRAL_NAMES);
         if (localeId != 0u) SetThreadLocale(localeId);
+        // Notify libintl as well: changing LANGUAGE alone leaves cached translations active.
+        setlocale(LC_MESSAGES, locale.c_str());
 #else
         // Use the host libc locale; gettext catalogs need no separately installed system locale.
-        setlocale(LC_MESSAGES, "");
         setenv("LANGUAGE", locale.c_str(), 1);
+        setlocale(LC_MESSAGES, "");
 #endif
     }
 

@@ -58,6 +58,10 @@ namespace alwf
         rt->window_library_initialized = true;
         awin::WindowFlags flags = map_win_flags(opt.flags);
         if (opt.center_on_open) flags |= awin::WindowFlagBits::hidden;
+        // WebView2 initializes asynchronously. Paint an opaque page background
+        // while the native window is visible but the web surface is not ready.
+        const auto background = awin::make_color_hint(255, 255, 255);
+        awin::set_next_window_hints(&background);
         rt->window = acul::alloc<awin::Window>(opt.title, opt.width, opt.height, flags);
         if (!(opt.flags & AlwfWindowFlagBits::decorated))
         {
@@ -227,6 +231,18 @@ namespace alwf
         rt->window->minimize();
 #else
         gtk_window_iconify(GTK_WINDOW(rt->window));
+#endif
+    }
+
+    void activate_window()
+    {
+        if (!rt || !rt->window) return;
+#ifdef _WIN32
+        const HWND hwnd = awin::native_access::get_hwnd(*rt->window);
+        if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+        SetForegroundWindow(hwnd);
+#else
+        gtk_window_present(GTK_WINDOW(rt->window));
 #endif
     }
 
