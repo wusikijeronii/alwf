@@ -1,6 +1,6 @@
-# App3D Little WebView Framework
+# Application Little WebView Framework
 
-**Alwf** is a lightweight cross-platform webview backend framework, developed as part of the App3D project.
+**Alwf** is a lightweight cross-platform webview backend framework.
 It is designed for quickly embedding HTML/CSS/JavaScript interfaces into native C++ applications, making it ideal for small utilities, demos, and tools that require tight OS integration without the complexity of large frameworks like Electron or CEF.
 
 The goal of alwf is not to provide a full-scale application platform, but to make it easy to connect a web-based frontend with a C++ backend for lightweight, focused use cases. You should not expect built-in support for unrelated services or integrations - instead, alwf focuses on the essentials for rapid development and deployment.
@@ -72,11 +72,11 @@ If `ALWF_STATIC_ASSETS_NAME` is not set, the default name `assets.umlib` is used
 ### Bundled submodules
 The following dependencies are included as git submodules and must be checked out when cloning:
 
-- [acbt](https://repos.wusikijeronii.me/app3d/acbt)
-- [acul](https://repos.wusikijeronii.me/app3d/acul)
-- [umbf](https://repos.wusikijeronii.me/app3d/umbf)
-- [awin](https://repos.wusikijeronii.me/app3d/awin) Microsoft Windows only
-- [ahtt](https://repos.wusikijeronii.me/app3d/ahtt)
+- [acbt](https://repos.wusikijeronii.me/acbt)
+- [acul](https://repos.wusikijeronii.me/acul)
+- [umbf](https://repos.wusikijeronii.me/umbf)
+- [awin](https://repos.wusikijeronii.me/awin) Microsoft Windows only
+- [ahtt](https://repos.wusikijeronii.me/ahtt)
 
 ### Quick start
 Follow these steps to scaffold and build a fresh app powered by **alwf**.

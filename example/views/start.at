@@ -9,7 +9,7 @@ block main
 
         .cta
           a.btn.primary(href="#features") Learn More
-          a.btn(href="https://git.homedatasrv.ru/app3d/alwf" target="_blank" rel="noreferrer noopener")
+          a.btn(href="https://repos.wusikijeronii.me/alwf" target="_blank" rel="noreferrer noopener")
             svg(xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
                 fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round"
