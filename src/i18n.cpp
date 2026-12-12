@@ -1,7 +1,8 @@
+#include <acul/cstring.hpp>
 #include <acul/string/utils.hpp>
 #include <alwf/i18n.hpp>
-#include <clocale>
-#include <cstdlib>
+#include <locale.h>
+#include <stdlib.h>
 #ifdef _WIN32
     #include <winnls.h>
 #endif
@@ -27,9 +28,12 @@ namespace alwf::locales
         // Notify libintl as well: changing LANGUAGE alone leaves cached translations active.
         setlocale(LC_MESSAGES, locale.c_str());
 #else
-        // Use the host libc locale; gettext catalogs need no separately installed system locale.
         setenv("LANGUAGE", locale.c_str(), 1);
-        setlocale(LC_MESSAGES, "");
+        // GNU gettext ignores LANGUAGE in the C/POSIX locale, including C.UTF-8.
+        const char *messages = setlocale(LC_MESSAGES, "");
+        if (!messages || acul::strcmp(messages, "C") == 0 || acul::strcmp(messages, "POSIX") == 0 ||
+            (messages[0] == 'C' && messages[1] == '.'))
+            setlocale(LC_MESSAGES, "en_US.UTF-8");
 #endif
     }
 
