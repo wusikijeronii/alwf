@@ -1,3 +1,4 @@
+#include <acul/assert.hpp>
 #include <acul/log.hpp>
 #include <acul/string/utils.hpp>
 #include <awin/native_access.hpp>
@@ -12,15 +13,15 @@
 namespace alwf
 {
 
-    Win32PlatformData platform;
+    win32_platform_data platform;
 
     // ----------------------------------------------------
     // WebMessageHandler
     // ----------------------------------------------------
-    HRESULT STDMETHODCALLTYPE WebMessageHandler::Invoke(ICoreWebView2 *sender,
-                                                        ICoreWebView2WebMessageReceivedEventArgs *args)
+    HRESULT STDMETHODCALLTYPE web_message_handler::Invoke(ICoreWebView2 *sender,
+                                                          ICoreWebView2WebMessageReceivedEventArgs *args)
     {
-        assert(ctx && ctx->handler_router);
+        ACUL_ASSERT(ctx && ctx->handler_router);
         LPWSTR message = nullptr;
         args->get_WebMessageAsJson(&message);
         if (message)
@@ -40,7 +41,7 @@ namespace alwf
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE WebMessageHandler::QueryInterface(REFIID riid, void **ppvObject)
+    HRESULT STDMETHODCALLTYPE web_message_handler::QueryInterface(REFIID riid, void **ppvObject)
     {
         if (!memcmp(&riid, &IID_IUnknown, sizeof(GUID)) ||
             !memcmp(&riid, &IID_ICoreWebView2WebMessageReceivedEventHandler, sizeof(GUID)))
@@ -59,7 +60,7 @@ namespace alwf
         return value.compare(0, 16, "file://localhost") == 0 ? value.substr(16) : value;
     }
 
-    void create_web_response(IResponse *res, Microsoft::WRL::ComPtr<ICoreWebView2WebResourceResponse> &res_raw)
+    void create_web_response(http_response *res, Microsoft::WRL::ComPtr<ICoreWebView2WebResourceResponse> &res_raw)
     {
         Microsoft::WRL::ComPtr<IStream> stream;
         size_t size = res->size();
@@ -70,19 +71,21 @@ namespace alwf
         CreateStreamOnHGlobal(hMem, TRUE, &stream);
         acul::string headers = acul::format("Content-Type: %s\r\nContent-Length: %d", res->content_type, size);
         acul::u16string w_headers = acul::utf8_to_utf16(headers);
-        platform.webViewEnvironment->CreateWebResourceResponse(stream.Get(), 200, L"OK", (LPWSTR)w_headers.c_str(),
-                                                               &res_raw);
+        platform.web_view_environment->CreateWebResourceResponse(stream.Get(), 200, L"OK", (LPWSTR)w_headers.c_str(),
+                                                                 &res_raw);
     }
 
-    static inline Method parse_method(LPWSTR str)
+    static inline http_method parse_method(LPWSTR str)
     {
-        static const acul::hashmap<acul::string, Method> methods = {
-            {"GET", Method::get}, {"POST", Method::post}, {"PUT", Method::put}, {"DELETE", Method::del}};
+        static const acul::hashmap<acul::string, http_method> methods = {{"GET", http_method::get},
+                                                                         {"POST", http_method::post},
+                                                                         {"PUT", http_method::put},
+                                                                         {"DELETE", http_method::del}};
         const auto method = acul::utf16_to_utf8(acul::u16string(reinterpret_cast<const char16_t *>(str)));
         auto it = methods.find(method);
         if (it != methods.end()) return it->second;
         LOG_ERROR("Unsupported method: %s", method.c_str());
-        return Method::get;
+        return http_method::get;
     }
 
     static acul::string read_stream(IStream *s)
@@ -103,7 +106,7 @@ namespace alwf
         return out;
     }
 
-    static bool wants_json_from(const Request &req)
+    static bool wants_json_from(const http_request &req)
     {
         auto accept = req.get_header(ACUL_C_STR("Accept"));
         if (!accept.empty() && acul::find_insensitive_case(accept, "application/json") != acul::string::npos)
@@ -113,7 +116,7 @@ namespace alwf
         return false;
     }
 
-    IResponse *emit_error(const Request &req, const char *err)
+    http_response *emit_error(const http_request &req, const char *err)
     {
         LOG_ERROR("%s", err);
         if (wants_json_from(req))
@@ -124,18 +127,18 @@ namespace alwf
             d.AddMember("success", false, a);
             rapidjson::Value e(err, a);
             d.AddMember("error", e, a);
-            return acul::alloc<JSONResponse>(std::move(d));
+            return acul::alloc<http_json_response>(acul::move(d));
         }
-        else return acul::alloc<TextResponse>(err, "text/plain");
+        else return acul::alloc<http_text_response>(err, "text/plain");
     }
 
     // ----------------------------------------------------
     // WebResourceRequestedHandler
     // ----------------------------------------------------
-    HRESULT STDMETHODCALLTYPE WebResourceRequestedHandler::Invoke(ICoreWebView2 *sender,
-                                                                  ICoreWebView2WebResourceRequestedEventArgs *args)
+    HRESULT STDMETHODCALLTYPE web_resource_requested_handler::Invoke(ICoreWebView2 *sender,
+                                                                     ICoreWebView2WebResourceRequestedEventArgs *args)
     {
-        assert(ctx && ctx->router);
+        ACUL_ASSERT(ctx && ctx->router);
         Microsoft::WRL::ComPtr<ICoreWebView2WebResourceRequest> request_raw;
         args->get_Request(&request_raw);
 
@@ -143,7 +146,7 @@ namespace alwf
         if (auto r = request_raw->get_Uri(&uri) != S_OK) return r;
 
         Microsoft::WRL::ComPtr<ICoreWebView2WebResourceResponse> response;
-        Request req;
+        http_request req;
 
         LPWSTR method_str;
         if (auto r = request_raw->get_Method(&method_str) != S_OK) return r;
@@ -160,19 +163,19 @@ namespace alwf
         request_raw->get_Headers(&headers);
         req.request_ctx = (void *)headers.Get();
 
-        Router::route_store *router = nullptr;
+        router::route_store *router = nullptr;
         switch (req.method)
         {
-            case Method::get:
+            case http_method::get:
                 router = &ctx->router->get;
                 break;
-            case Method::post:
+            case http_method::post:
                 router = &ctx->router->post;
                 break;
-            case Method::put:
+            case http_method::put:
                 router = &ctx->router->put;
                 break;
-            case Method::del:
+            case http_method::del:
                 router = &ctx->router->del;
                 break;
             default:
@@ -182,13 +185,13 @@ namespace alwf
         auto it = router->find(path);
         if (it != router->end())
         {
-            IResponse *res = nullptr;
+            http_response *res = nullptr;
             try
             {
                 res = it->second(req);
                 if (!res) res = emit_error(req, "Route handler returned null response");
             }
-            catch (const std::exception &e)
+            catch (const acul::std_exception &e)
             {
                 res = emit_error(req, e.what());
             }
@@ -199,8 +202,8 @@ namespace alwf
         {
             if (auto *res = load_static_file(path)) create_web_response(res, response);
             else
-                platform.webViewEnvironment->CreateWebResourceResponse(nullptr, 404, L"Not Found",
-                                                                       L"Content-Type: text/html", &response);
+                platform.web_view_environment->CreateWebResourceResponse(nullptr, 404, L"Not Found",
+                                                                         L"Content-Type: text/html", &response);
         }
 
         args->put_Response(response.Get());
@@ -237,7 +240,7 @@ namespace alwf
         return {};
     }
 
-    acul::string Request::get_header(const ACUL_NATIVE_CHAR *header) const
+    acul::string http_request::get_header(const ACUL_NATIVE_CHAR *header) const
     {
         using Microsoft::WRL::ComPtr;
         if (!request_ctx || !header) return {};
@@ -255,7 +258,7 @@ namespace alwf
     // ----------------------------------------------------
     // WebView2ControllerHandler
     // ----------------------------------------------------
-    HRESULT STDMETHODCALLTYPE WebView2ControllerHandler::Invoke(HRESULT result, ICoreWebView2Controller *controller)
+    HRESULT STDMETHODCALLTYPE webview_controller_handler::Invoke(HRESULT result, ICoreWebView2Controller *controller)
     {
         if (!controller) return E_FAIL;
         if (_generation != platform.generation || !ctx || !IsWindow(_hwnd))
@@ -264,22 +267,22 @@ namespace alwf
             return S_OK;
         }
 
-        platform.webViewController = controller;
+        platform.web_view_controller = controller;
         Microsoft::WRL::ComPtr<ICoreWebView2> webView;
         controller->get_CoreWebView2(&webView);
         Microsoft::WRL::ComPtr<ICoreWebView2Settings> settings;
         webView->get_Settings(&settings);
         settings->put_IsWebMessageEnabled(TRUE);
-        platform.webView = webView.Get();
+        platform.web_view = webView.Get();
         EventRegistrationToken tokens[2];
 
-        Microsoft::WRL::ComPtr<WebResourceRequestedHandler> handler;
-        handler.Attach(acul::alloc<WebResourceRequestedHandler>());
+        Microsoft::WRL::ComPtr<web_resource_requested_handler> handler;
+        handler.Attach(acul::alloc<web_resource_requested_handler>());
         webView->AddWebResourceRequestedFilter(L"file://localhost/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
         webView->add_WebResourceRequested(handler.Get(), &tokens[0]);
 
-        Microsoft::WRL::ComPtr<WebMessageHandler> messageHandler;
-        messageHandler.Attach(acul::alloc<WebMessageHandler>());
+        Microsoft::WRL::ComPtr<web_message_handler> messageHandler;
+        messageHandler.Attach(acul::alloc<web_message_handler>());
         webView->add_WebMessageReceived(messageHandler.Get(), &tokens[1]);
 
         auto uri = acul::utf8_to_utf16(acul::string("file://localhost") + ctx->start_path);
@@ -291,7 +294,7 @@ namespace alwf
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE WebView2ControllerHandler::QueryInterface(REFIID riid, void **ppvObject)
+    HRESULT STDMETHODCALLTYPE webview_controller_handler::QueryInterface(REFIID riid, void **ppvObject)
     {
         if (!memcmp(&riid, &IID_IUnknown, sizeof(GUID)) ||
             !memcmp(&riid, &IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler, sizeof(GUID)))
@@ -307,20 +310,20 @@ namespace alwf
     // ----------------------------------------------------
     // WebView2EnvHandler
     // ----------------------------------------------------
-    HRESULT STDMETHODCALLTYPE WebView2EnvHandler::Invoke(HRESULT result, ICoreWebView2Environment *env)
+    HRESULT STDMETHODCALLTYPE webview_environment_handler::Invoke(HRESULT result, ICoreWebView2Environment *env)
     {
         if (_generation != platform.generation || !ctx || !IsWindow(_hwnd)) return S_OK;
         if (env)
         {
-            Microsoft::WRL::ComPtr<WebView2ControllerHandler> handler;
-            handler.Attach(acul::alloc<WebView2ControllerHandler>(_hwnd, _generation));
+            Microsoft::WRL::ComPtr<webview_controller_handler> handler;
+            handler.Attach(acul::alloc<webview_controller_handler>(_hwnd, _generation));
             env->CreateCoreWebView2Controller(_hwnd, handler.Get());
-            platform.webViewEnvironment = env;
+            platform.web_view_environment = env;
         }
         return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE WebView2EnvHandler::QueryInterface(REFIID riid, void **ppvObject)
+    HRESULT STDMETHODCALLTYPE webview_environment_handler::QueryInterface(REFIID riid, void **ppvObject)
     {
         if (!memcmp(&riid, &IID_IUnknown, sizeof(GUID)) ||
             !memcmp(&riid, &IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, sizeof(GUID)))
@@ -333,23 +336,23 @@ namespace alwf
         return E_NOINTERFACE;
     }
 
-    void init_web_view(awin::Window *window)
+    void init_web_view(awin::window *window, const char *data_dir)
     {
         HWND hwnd = awin::native_access::get_hwnd(*window);
-        LPCWSTR cache = L"./cache";
-        Microsoft::WRL::ComPtr<WebView2EnvHandler> handler;
-        handler.Attach(acul::alloc<WebView2EnvHandler>(hwnd, ++platform.generation));
-        const auto result = CreateCoreWebView2EnvironmentWithOptions(nullptr, cache, nullptr, handler.Get());
+        const auto cache = acul::utf8_to_utf16(data_dir ? data_dir : "./cache");
+        Microsoft::WRL::ComPtr<webview_environment_handler> handler;
+        handler.Attach(acul::alloc<webview_environment_handler>(hwnd, ++platform.generation));
+        const auto result = CreateCoreWebView2EnvironmentWithOptions(nullptr, reinterpret_cast<LPCWSTR>(cache.c_str()), nullptr, handler.Get());
         if (FAILED(result)) throw acul::runtime_error("Failed to initialize WebView2.");
     }
 
     void destroy_platform()
     {
         ++platform.generation;
-        if (platform.webViewController) platform.webViewController->Close();
-        platform.webView.Reset();
-        platform.webViewController.Reset();
-        platform.webViewEnvironment.Reset();
+        if (platform.web_view_controller) platform.web_view_controller->Close();
+        platform.web_view.Reset();
+        platform.web_view_controller.Reset();
+        platform.web_view_environment.Reset();
     }
 
     void send_json_to_frontend(const rapidjson::Value &json)
@@ -358,12 +361,12 @@ namespace alwf
         rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
         json.Accept(writer);
         acul::u16string wJson = acul::utf8_to_utf16(buffer.GetString());
-        platform.webView->PostWebMessageAsJson((LPCWSTR)wJson.c_str());
+        platform.web_view->PostWebMessageAsJson((LPCWSTR)wJson.c_str());
     }
 
-    void on_resize(awin::Window *window, acul::point<i32> size)
+    void on_resize(awin::window *window, acul::point<i32> size)
     {
-        if (!platform.webViewController) return;
+        if (!platform.web_view_controller) return;
 
         HWND hwnd = awin::native_access::get_hwnd(*window);
         if (!hwnd) return;
@@ -371,18 +374,18 @@ namespace alwf
         if (size.x <= 0 || size.y <= 0)
         {
             RECT rc{0, 0, 1, 1};
-            platform.webViewController->put_Bounds(rc);
+            platform.web_view_controller->put_Bounds(rc);
             return;
         }
 
         RECT bounds{0, 0, size.x, size.y};
-        platform.webViewController->put_Bounds(bounds);
-        platform.webViewController->NotifyParentWindowPositionChanged();
+        platform.web_view_controller->put_Bounds(bounds);
+        platform.web_view_controller->NotifyParentWindowPositionChanged();
     }
 
     void on_move()
     {
-        if (!platform.webViewController) return;
-        platform.webViewController->NotifyParentWindowPositionChanged();
+        if (!platform.web_view_controller) return;
+        platform.web_view_controller->NotifyParentWindowPositionChanged();
     }
 } // namespace alwf

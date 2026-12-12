@@ -4,7 +4,7 @@
 
 namespace alwf
 {
-    extern struct LinuxPlatformData
+    extern struct linux_platform_data
     {
         WebKitWebView *web_view = nullptr;
     } platform;

@@ -5,14 +5,13 @@
 #include "internal/framework.hpp"
 #ifdef _WIN32
     #include <awin/native_access.hpp>
-    #include <dwmapi.h>
 #endif
 
 namespace alwf
 {
-    static struct Runtime
+    static struct runtime
     {
-        PLATFORM_WINDOW *window = nullptr;
+        ALWF_PLATFORM_WINDOW *window = nullptr;
 #ifdef _WIN32
         acul::events::dispatcher ed;
         bool window_library_initialized = false;
@@ -21,7 +20,7 @@ namespace alwf
         acul::log::log_service *logsvc = nullptr;
     } *rt = nullptr;
 
-    static void setup_i18n(const Options &opt)
+    static void setup_i18n(const options &opt)
     {
         if (!opt.languages) return;
         if (opt.language_count > 0)
@@ -30,62 +29,42 @@ namespace alwf
     }
 
 #ifdef _WIN32
-    static awin::WindowFlags map_win_flags(AlwfWindowFlags f)
+    static awin::window_flags map_awin_flags(window_flags f)
     {
-        using B = awin::WindowFlagBits;
-        awin::WindowFlags out{};
-        if (f & AlwfWindowFlagBits::decorated) out |= B::decorated | B::maximize_box;
-        if (f & AlwfWindowFlagBits::resizable) out |= B::resizable;
-        if (f & AlwfWindowFlagBits::minimize_box) out |= B::minimize_box;
+        using B = awin::window_flags;
+        awin::window_flags out{};
+        if (f & window_flags::decorated) out |= B::decorated | B::maximize_box;
+        if (f & window_flags::resizable) out |= B::resizable;
+        if (f & window_flags::minimize_box) out |= B::minimize_box;
         return out;
     }
 #else
-    static void apply_gtk_flags(GtkWidget *w, AlwfWindowFlags f)
+    static void apply_gtk_flags(GtkWidget *w, window_flags f)
     {
-        gtk_window_set_decorated(GTK_WINDOW(w), (f & AlwfWindowFlagBits::decorated) != 0);
-        gtk_window_set_resizable(GTK_WINDOW(w), (f & AlwfWindowFlagBits::resizable) != 0);
+        gtk_window_set_decorated(GTK_WINDOW(w), (f & window_flags::decorated) != 0);
+        gtk_window_set_resizable(GTK_WINDOW(w), (f & window_flags::resizable) != 0);
     }
 #endif
 
-    static PLATFORM_WINDOW *init_window(const Options &opt)
+    static ALWF_PLATFORM_WINDOW *init_window(const options &opt)
     {
 #ifdef _WIN32
-        awin::InitConfig cfg;
+        awin::init_config cfg;
         cfg.events_dispatcher = &rt->ed;
         cfg.log_service = rt->logsvc;
         cfg.logger = acul::log::get_default_logger();
         awin::init_library(cfg);
         rt->window_library_initialized = true;
-        awin::WindowFlags flags = map_win_flags(opt.flags);
-        if (opt.center_on_open) flags |= awin::WindowFlagBits::hidden;
-        // WebView2 initializes asynchronously. Paint an opaque page background
+        awin::window_flags flags = map_awin_flags(opt.flags);
+        if (opt.center_on_open) flags |= awin::window_flags::hidden;
+        // web_view2 initializes asynchronously. paint an opaque page background
         // while the native window is visible but the web surface is not ready.
         const auto background = awin::make_color_hint(255, 255, 255);
         awin::set_next_window_hints(&background);
-        rt->window = acul::alloc<awin::Window>(opt.title, opt.width, opt.height, flags);
-        if (!(opt.flags & AlwfWindowFlagBits::decorated))
-        {
-            // Fixed borderless windows have no sizing frame for DWM to infer
-            // rounded corners from. Request the Windows 11 system shape explicitly.
-            // Older Windows versions simply reject this optional attribute.
-            if (const HMODULE dwm = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
-            {
-                const auto set_attribute = reinterpret_cast<decltype(&DwmSetWindowAttribute)>(
-                    GetProcAddress(dwm, "DwmSetWindowAttribute"));
-                if (set_attribute)
-                {
-                    const DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
-                    set_attribute(awin::native_access::get_hwnd(*rt->window), DWMWA_WINDOW_CORNER_PREFERENCE,
-                                  &corners, sizeof(corners));
-                }
-                FreeLibrary(dwm);
-            }
-        }
-
-
+        rt->window = acul::alloc<awin::window>(opt.title, opt.width, opt.height, flags);
         rt->ed.bind_event(rt, awin::event_id::resize,
-                          [=](const awin::PosEvent &e) { on_resize(e.window, e.position); });
-        rt->ed.bind_event(rt, awin::event_id::move, [=](const awin::PosEvent &e) { on_move(); });
+                          [=](const awin::pos_event &e) { on_resize(e.window, e.position); });
+        rt->ed.bind_event(rt, awin::event_id::move, [=](const awin::pos_event &e) { on_move(); });
         if (opt.center_on_open)
         {
             const HWND hwnd = awin::native_access::get_hwnd(*rt->window);
@@ -98,8 +77,8 @@ namespace alwf
             {
                 const auto &work = monitor.rcWork;
                 const int width = bounds.right - bounds.left, height = bounds.bottom - bounds.top;
-                const int x = work.left + std::max(0L, (work.right - work.left - width) / 2);
-                const int y = work.top + std::max(0L, (work.bottom - work.top - height) / 2);
+                const int x = work.left + acul::max(0L, (work.right - work.left - width) / 2);
+                const int y = work.top + acul::max(0L, (work.bottom - work.top - height) / 2);
                 SetWindowPos(hwnd, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             }
             ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -118,10 +97,10 @@ namespace alwf
         return rt->window;
     }
 
-    void init(const Options &opt)
+    void init(const options &opt)
     {
-        if (rt) throw acul::runtime_error("ALWF is already initialized. Call shutdown before init.");
-        rt = acul::alloc<Runtime>();
+        if (rt) throw acul::runtime_error("ALWF is already initialized. call shutdown before init.");
+        rt = acul::alloc<runtime>();
         try
         {
             rt->sd.run();
@@ -135,7 +114,7 @@ namespace alwf
             if (opt.log_file)
             {
                 auto *logger = rt->logsvc->add_logger<acul::log::file_logger>(
-                    "app", opt.log_file, std::ios_base::out | std::ios_base::trunc);
+                    "app", opt.log_file, acul::ios_base::out | acul::ios_base::trunc);
                 logger->set_pattern("%(ascii_time) %(level_name) %(message)\n");
                 acul::log::set_default_logger(logger);
             }
@@ -146,7 +125,7 @@ namespace alwf
                 acul::log::set_default_logger(logger);
             }
 
-            ctx = acul::alloc<Context>();
+            ctx = acul::alloc<context>();
             ctx->start_path = opt.start_path ? opt.start_path : "/";
             ctx->router = opt.router;
             ctx->handler_router = opt.handler_router;
@@ -169,7 +148,7 @@ namespace alwf
                         if (entry && entry->signature == umbf::sign_block::library)
                         {
                             auto block = entry.read();
-                            ctx->static_library.reset(static_cast<umbf::Library *>(block.release()));
+                            ctx->static_library.reset(static_cast<umbf::library *>(block.release()));
                         }
                     }
                 }
@@ -180,19 +159,23 @@ namespace alwf
                 }
                 umbf::registry::resolver = prev_resolver;
                 ctx->static_assets_loaded = static_cast<bool>(ctx->static_library);
-                if (!ctx->static_assets_loaded) LOG_WARN("Failed to load static umlib: %s", ctx->static_assets.c_str());
+                if (!ctx->static_assets_loaded) LOG_WARN("failed to load static umlib: %s", ctx->static_assets.c_str());
             }
 
-            LOG_INFO("Setup i18n");
+            LOG_INFO("setup i18n");
             setup_i18n(opt);
 
-            LOG_INFO("Init window");
-            PLATFORM_WINDOW *w = init_window(opt);
+            LOG_INFO("init window");
+            ALWF_PLATFORM_WINDOW *w = init_window(opt);
 
-            LOG_INFO("Init web view");
+            LOG_INFO("init web view");
+#ifdef _WIN32
+            init_web_view(w, opt.webview_data_dir);
+#else
             init_web_view(w);
+#endif
 
-            LOG_INFO("Alwf inited successfully");
+            LOG_INFO("alwf inited successfully");
         }
         catch (...)
         {
@@ -203,9 +186,9 @@ namespace alwf
 
     void run()
     {
-        LOG_INFO("Run main loop");
+        LOG_INFO("run main loop");
 #ifdef _WIN32
-        PLATFORM_WINDOW *w = rt->window;
+        ALWF_PLATFORM_WINDOW *w = rt->window;
         while (w && !w->ready_to_close()) awin::wait_events();
 #else
         g_signal_connect(rt->window, "destroy", G_CALLBACK(gtk_main_quit), nullptr);
@@ -217,7 +200,7 @@ namespace alwf
     void close_window()
     {
 #ifdef _WIN32
-        PLATFORM_WINDOW *w = rt->window;
+        ALWF_PLATFORM_WINDOW *w = rt->window;
         if (w) w->ready_to_close(true);
 #else
         gtk_main_quit();
@@ -262,18 +245,18 @@ namespace alwf
     void set_window_size(int width, int height)
     {
         if (!rt || !rt->window) throw acul::runtime_error("ALWF window is not initialized.");
-        if (width <= 0 || height <= 0) throw acul::runtime_error("Invalid ALWF window size.");
+        if (width <= 0 || height <= 0) throw acul::runtime_error("invalid ALWF window size.");
 #ifdef _WIN32
         const HWND hwnd = awin::native_access::get_hwnd(*rt->window);
         RECT outer{}, client{};
         if (!GetWindowRect(hwnd, &outer) || !GetClientRect(hwnd, &client))
-            throw acul::runtime_error("Could not read ALWF window size.");
+            throw acul::runtime_error("could not read ALWF window size.");
         const int current_width = client.right - client.left, current_height = client.bottom - client.top;
         if (width == current_width && height == current_height) return;
         if (!SetWindowPos(hwnd, nullptr, 0, 0, width + outer.right - outer.left - current_width,
                           height + outer.bottom - outer.top - current_height,
                           SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE))
-            throw acul::runtime_error("Could not resize ALWF window.");
+            throw acul::runtime_error("could not resize ALWF window.");
 #else
         gtk_window_resize(GTK_WINDOW(rt->window), width, height);
 #endif
@@ -292,7 +275,7 @@ namespace alwf
     void shutdown()
     {
         if (!rt) return;
-        LOG_INFO("Shutdown alwf");
+        LOG_INFO("shutdown alwf");
         destroy_platform();
 #ifdef _WIN32
         if (rt->window)
@@ -321,7 +304,7 @@ namespace alwf
         ctx = nullptr;
     }
 
-    void parse_request_url(const acul::string &uri, Request &request)
+    void parse_request_url(const acul::string &uri, http_request &request)
     {
         acul::string path;
         acul::string query;
@@ -337,8 +320,8 @@ namespace alwf
             query = "";
         }
 
-        request.path = std::move(path);
-        request.query = std::move(query);
+        request.path = acul::move(path);
+        request.query = acul::move(query);
     }
 
 } // namespace alwf

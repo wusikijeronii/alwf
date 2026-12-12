@@ -1,15 +1,16 @@
 #pragma once
+
 #include <WebView2.h>
-#include <cstdint>
+#include <acul/scalars.hpp>
 #include <wrl/client.h>
 
 namespace alwf
 {
-    extern struct Win32PlatformData
+    extern struct win32_platform_data
     {
-        uint64_t generation = 0;
-        Microsoft::WRL::ComPtr<ICoreWebView2Controller> webViewController = nullptr;
-        Microsoft::WRL::ComPtr<ICoreWebView2> webView = nullptr;
-        Microsoft::WRL::ComPtr<ICoreWebView2Environment> webViewEnvironment = nullptr;
+        u64 generation = 0;
+        Microsoft::WRL::ComPtr<ICoreWebView2Controller> web_view_controller = nullptr;
+        Microsoft::WRL::ComPtr<ICoreWebView2> web_view = nullptr;
+        Microsoft::WRL::ComPtr<ICoreWebView2Environment> web_view_environment = nullptr;
     } platform;
 } // namespace alwf

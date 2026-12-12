@@ -1,4 +1,5 @@
 #pragma once
+
 #include <acul/string/string.hpp>
 #include <libintl.h>
 #ifndef _

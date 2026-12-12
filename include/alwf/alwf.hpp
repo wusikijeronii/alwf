@@ -1,8 +1,8 @@
 #pragma once
 
 #include <acul/enum.hpp>
+#include <acul/functional/function.hpp>
 #include <acul/hash/hashmap.hpp>
-#include <acul/memory/smart_ptr.hpp>
 #include <acul/string/utils.hpp>
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
@@ -10,7 +10,7 @@
 
 namespace alwf
 {
-    enum class Method
+    enum class http_method
     {
         get,
         post,
@@ -18,9 +18,9 @@ namespace alwf
         del
     };
 
-    struct Request
+    struct http_request
     {
-        Method method;
+        http_method method;
         acul::string path;
         acul::string query;
         acul::string body;
@@ -29,26 +29,26 @@ namespace alwf
         acul::string get_header(const ACUL_NATIVE_CHAR *header) const;
     };
 
-    class IResponse
+    class http_response
     {
     public:
         const char *content_type;
 
-        virtual ~IResponse() = default;
+        virtual ~http_response() = default;
 
-        IResponse(const char *content_type) : content_type(content_type) {}
+        http_response(const char *content_type) : content_type(content_type) {}
 
         virtual const char *data() const = 0;
         virtual size_t size() const = 0;
     };
 
-    class TextResponse final : public IResponse
+    class http_text_response final : public http_response
     {
     public:
         acul::string content;
 
-        TextResponse(const acul::string &content, const char *content_type = "text/html")
-            : IResponse(content_type), content(content)
+        http_text_response(const acul::string &content, const char *content_type = "text/html")
+            : http_response(content_type), content(content)
         {
         }
 
@@ -57,28 +57,28 @@ namespace alwf
         virtual size_t size() const override { return content.size(); }
     };
 
-    class BinaryResponse final : public IResponse
+    class http_binary_response final : public http_response
     {
     public:
         acul::vector<char> content;
 
-        BinaryResponse(const acul::vector<char> &content, const char *content_type = "application/octet-stream")
-            : IResponse(content_type), content(content)
+        http_binary_response(const acul::vector<char> &content, const char *content_type = "application/octet-stream")
+            : http_response(content_type), content(content)
         {
         }
 
-        BinaryResponse(acul::vector<char> &&content, const char *content_type = "application/octet-stream")
-            : IResponse(content_type), content(std::move(content))
+        http_binary_response(acul::vector<char> &&content, const char *content_type = "application/octet-stream")
+            : http_response(content_type), content(acul::move(content))
         {
         }
 
-        BinaryResponse(const char *content_type = "application/octet-stream") : IResponse(content_type) {}
+        http_binary_response(const char *content_type = "application/octet-stream") : http_response(content_type) {}
 
         virtual const char *data() const override { return content.data(); }
         virtual size_t size() const override { return content.size(); }
     };
 
-    class BinaryViewResponse final : public IResponse
+    class http_binary_view_response final : public http_response
     {
     public:
         const char *buf;
@@ -87,23 +87,24 @@ namespace alwf
         virtual const char *data() const override { return buf; }
         virtual size_t size() const override { return len; }
 
-        BinaryViewResponse(const char *buf, size_t len, const char *content_type = "application/octet-stream")
-            : IResponse(content_type), buf(buf), len(len)
+        http_binary_view_response(const char *buf, size_t len, const char *content_type = "application/octet-stream")
+            : http_response(content_type), buf(buf), len(len)
         {
         }
 
-        BinaryViewResponse(const char *content_type = "application/octet-stream")
-            : IResponse(content_type), buf(nullptr), len(0)
+        http_binary_view_response(const char *content_type = "application/octet-stream")
+            : http_response(content_type), buf(nullptr), len(0)
         {
         }
     };
 
-    class JSONResponse final : public IResponse
+    class http_json_response final : public http_response
     {
     public:
         acul::string json;
 
-        JSONResponse(rapidjson::Document &&d, const char *content_type = "application/json") : IResponse(content_type)
+        http_json_response(rapidjson::Document &&d, const char *content_type = "application/json")
+            : http_response(content_type)
         {
             rapidjson::StringBuffer buf;
             rapidjson::Writer<rapidjson::StringBuffer> w(buf);
@@ -111,8 +112,8 @@ namespace alwf
             json.assign(buf.GetString(), buf.GetSize());
         }
 
-        JSONResponse(const acul::string &json, const char *content_type = "application/json")
-            : IResponse(content_type), json(json)
+        http_json_response(const acul::string &json, const char *content_type = "application/json")
+            : http_response(content_type), json(json)
         {
         }
 
@@ -120,12 +121,12 @@ namespace alwf
         size_t size() const override { return json.size(); }
     };
 
-    using EventHandler = std::function<void(const rapidjson::Value &)>;
-    using RouteHandler = std::function<IResponse *(const Request &)>;
+    using event_handler = acul::function<void(const rapidjson::Value &)>;
+    using route_handler = acul::function<http_response *(const http_request &)>;
 
-    struct Router
+    struct router
     {
-        using route_store = acul::hashmap<acul::string, RouteHandler>;
+        using route_store = acul::hashmap<acul::string, route_handler>;
 
         route_store get;
         route_store post;
@@ -133,9 +134,9 @@ namespace alwf
         route_store del;
     };
 
-    using HandlerRouter = acul::hashmap<acul::string, EventHandler>;
+    using handler_router = acul::hashmap<acul::string, event_handler>;
 
-    struct AlwfWindowFlagBits
+    struct window_flags_scope
     {
         enum enum_type : uint32_t
         {
@@ -143,19 +144,17 @@ namespace alwf
             resizable = 1u << 1,
             minimize_box = 1u << 2
         };
-        using flag_bitmask = std::true_type;
     };
-    using AlwfWindowFlags = acul::flags<AlwfWindowFlagBits>;
+    ACUL_ENUM_FLAGS(window_flags);
 
-    struct Options
+    struct options
     {
         // Window
         const char *title = "Alwf App";
         int width = 800;
         int height = 600;
         bool center_on_open = false;
-        AlwfWindowFlags flags =
-            AlwfWindowFlagBits::decorated | AlwfWindowFlagBits::resizable | AlwfWindowFlagBits::minimize_box;
+        window_flags flags = window_flags::decorated | window_flags::resizable | window_flags::minimize_box;
 
         // i18n
         const char **languages = nullptr;
@@ -170,13 +169,16 @@ namespace alwf
         const char *static_assets = nullptr;
 
         // Navigation
-        Router *router = nullptr;
-        HandlerRouter *handler_router = nullptr;
+        alwf::router *router = nullptr;
+        alwf::handler_router *handler_router = nullptr;
         const char *start_path = "/";
+
+        // WebView2 user data folder (UTF-8). Null uses ./cache.
+        const char *webview_data_dir = nullptr;
     };
 
     // A completed init/run/shutdown cycle may be followed by another init.
-    void init(const Options &opt);
+    void init(const options &opt);
     void run();
     void close_window();
     void minimize_window();

@@ -1,4 +1,4 @@
-#include <acul/io/path.hpp>
+#include <acul/io/fs/path.hpp>
 #include <alwf/i18n.hpp>
 #include <alwf/alwf.hpp>
 #include <templates/api.hpp>
@@ -7,20 +7,20 @@
 
 int main(int argc, char **argv)
 {
-    alwf::Router router;
-    router.get["/"] = [](const alwf::Request &) { return acul::alloc<alwf::TextResponse>(ahtt::start::render()); };
-    router.get["/api"] = [](const alwf::Request &) { return acul::alloc<alwf::TextResponse>(ahtt::api::render()); };
+    alwf::router router;
+    router.get["/"] = [](const alwf::http_request &) { return acul::alloc<alwf::http_text_response>(ahtt::start::render()); };
+    router.get["/api"] = [](const alwf::http_request &) { return acul::alloc<alwf::http_text_response>(ahtt::api::render()); };
 
-    alwf::HandlerRouter api_router;
+    alwf::handler_router api_router;
     api_router.emplace("api-demo", api_message);
 
-    alwf::Options opt;
+    alwf::options opt;
     // Window
     opt.title = "Hello, Alwf!";
     opt.width = 1200;
     opt.height = 800;
 
-    acul::path current_path = acul::io::get_current_path();
+    acul::path current_path = acul::fs::get_current_path();
     // i18n (Actually not used in this example)
     const char *languages[] = {"en", "ru"};
     opt.languages = languages;
@@ -30,8 +30,8 @@ int main(int argc, char **argv)
     opt.locales_dir = locales_path.c_str();
 
     // Public files
-    acul::string static_folder = current_path / "public";
-    opt.static_folder = static_folder.c_str();
+    acul::string static_assets = current_path / ALWF_STATIC_ASSETS_NAME;
+    opt.static_assets = static_assets.c_str();
 
     // Navigation
     opt.router = &router;

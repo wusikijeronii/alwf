@@ -1,55 +1,60 @@
 #pragma once
 
-#include <alwf/alwf.hpp>
 #include <acul/point.hpp>
+#include <alwf/alwf.hpp>
 #include <umbf/umbf.hpp>
 
 #ifdef _WIN32
     #include <awin/awin.hpp>
-using PLATFORM_WINDOW = awin::Window;
+using ALWF_PLATFORM_WINDOW = awin::window;
 #else
     #include <gtk/gtk.h>
-using PLATFORM_WINDOW = GtkWidget;
+using ALWF_PLATFORM_WINDOW = GtkWidget;
 #endif
 
 namespace alwf
 {
-    void init_web_view(PLATFORM_WINDOW *window);
+#ifdef _WIN32
+    void init_web_view(ALWF_PLATFORM_WINDOW *window, const char *data_dir);
+#else
+    void init_web_view(ALWF_PLATFORM_WINDOW *window);
+#endif
     void destroy_platform();
-    void on_resize(PLATFORM_WINDOW *window, acul::point<i32> size);
+    void on_resize(ALWF_PLATFORM_WINDOW *window, acul::point<i32> size);
     void on_move();
 
-    IResponse *load_static_file(const acul::string &path);
+    http_response *load_static_file(const acul::string &path);
 
-    void parse_request_url(const acul::string &uri, Request &request);
+    void parse_request_url(const acul::string &uri, http_request &request);
 
-    using FileCache = acul::hashmap<acul::string, acul::unique_ptr<IResponse>>;
+    using file_cache = acul::hashmap<acul::string, acul::unique_ptr<http_response>>;
 
-    extern struct Context
+    extern struct context
     {
         acul::string static_assets;
         acul::string start_path = "/";
-        Router *router;
-        HandlerRouter *handler_router;
-        FileCache file_cache;
-        struct StaticResolver final : umbf::registry::Resolver
-        {
-            umbf::registry::HashResolver local;
-            umbf::registry::Resolver *fallback = nullptr;
+        alwf::router *router;
+        alwf::handler_router *handler_router;
+        alwf::file_cache file_cache;
 
-            const umbf::registry::BlockStream *get_block_stream(u32 signature) override
+        struct static_resolver final : umbf::registry::resolver
+        {
+            umbf::registry::hashmap_resolver local;
+            class umbf::registry::resolver *fallback = nullptr;
+
+            const umbf::registry::block_stream *get_block_stream(u32 signature) override
             {
                 if (const auto *stream = local.get_block_stream(signature)) return stream;
                 return fallback ? fallback->get_block_stream(signature) : nullptr;
             }
-            const umbf::registry::SegmentCodec *get_segment_codec(u32 signature) override
+            const umbf::registry::segment_codec *get_segment_codec(u32 signature) override
             {
                 if (const auto *codec = local.get_segment_codec(signature)) return codec;
                 return fallback ? fallback->get_segment_codec(signature) : nullptr;
             }
         } static_resolver;
         bool static_assets_loaded = false;
-        umbf::ReadDescriptor static_map;
-        acul::unique_ptr<umbf::Library> static_library;
+        umbf::read_descriptor static_map;
+        acul::unique_ptr<umbf::library> static_library;
     } *ctx;
 } // namespace alwf

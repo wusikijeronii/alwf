@@ -1,3 +1,4 @@
+#include <acul/assert.hpp>
 #include <acul/log.hpp>
 #include <acul/string/string.hpp>
 #include <acul/string/utils.hpp>
@@ -10,20 +11,20 @@
 
 namespace alwf
 {
-    LinuxPlatformData platform;
+    linux_platform_data platform;
 
-    static Method parse_method(const gchar *m)
+    static http_method parse_method(const gchar *m)
     {
-        if (!m) return Method::get;
-        if (g_ascii_strcasecmp(m, "GET") == 0) return Method::get;
-        if (g_ascii_strcasecmp(m, "POST") == 0) return Method::post;
-        if (g_ascii_strcasecmp(m, "PUT") == 0) return Method::put;
-        if (g_ascii_strcasecmp(m, "DELETE") == 0) return Method::del;
+        if (!m) return http_method::get;
+        if (g_ascii_strcasecmp(m, "GET") == 0) return http_method::get;
+        if (g_ascii_strcasecmp(m, "POST") == 0) return http_method::post;
+        if (g_ascii_strcasecmp(m, "PUT") == 0) return http_method::put;
+        if (g_ascii_strcasecmp(m, "DELETE") == 0) return http_method::del;
         LOG_ERROR("Unsupported method: %s", m);
-        return Method::get;
+        return http_method::get;
     }
 
-    static bool wants_json_from(const Request &req)
+    static bool wants_json_from(const http_request &req)
     {
         auto accept = req.get_header(ACUL_C_STR("Accept"));
         if (!accept.empty() && acul::find_insensitive_case(accept, "application/json") != acul::string::npos)
@@ -45,7 +46,7 @@ namespace alwf
         return false;
     }
 
-    static IResponse *emit_error(const Request &req, const char *err)
+    static http_response *emit_error(const http_request &req, const char *err)
     {
         LOG_ERROR("%s", err);
         if (wants_json_from(req))
@@ -56,9 +57,9 @@ namespace alwf
             d.AddMember("success", false, a);
             rapidjson::Value e(err, a);
             d.AddMember("error", e, a);
-            return acul::alloc<JSONResponse>(std::move(d));
+            return acul::alloc<http_json_response>(acul::move(d));
         }
-        else { return acul::alloc<TextResponse>(err, "text/plain"); }
+        else { return acul::alloc<http_text_response>(err, "text/plain"); }
     }
 
     static void finish_404(WebKitURISchemeRequest *request)
@@ -68,7 +69,7 @@ namespace alwf
         g_error_free(err);
     }
 
-    static void finish_with_response(WebKitURISchemeRequest *request, IResponse *res)
+    static void finish_with_response(WebKitURISchemeRequest *request, http_response *res)
     {
         const char *mime = res->content_type ? res->content_type : "application/octet-stream";
 
@@ -80,7 +81,7 @@ namespace alwf
         g_object_unref(stream);
     }
 
-    acul::string Request::get_header(const ACUL_NATIVE_CHAR *header) const
+    acul::string http_request::get_header(const ACUL_NATIVE_CHAR *header) const
     {
         if (!request_ctx || !header) return {};
         auto *hdrs = static_cast<SoupMessageHeaders *>(request_ctx);
@@ -91,7 +92,7 @@ namespace alwf
 
     static void app_scheme_request_cb(WebKitURISchemeRequest *request_raw, gpointer)
     {
-        assert(ctx && "Context is not initialized");
+        ACUL_ASSERT(ctx && "Context is not initialized");
         const gchar *uri = webkit_uri_scheme_request_get_uri(request_raw);
         if (!uri)
         {
@@ -99,12 +100,12 @@ namespace alwf
             return;
         }
         acul::string path = uri + 6; // skip "app://"
-        Request req;
+        http_request req;
 #if WEBKIT_CHECK_VERSION(2, 40, 0)
         const gchar *method = webkit_uri_scheme_request_get_http_method(request_raw);
         req.method = parse_method(method);
 #else
-        req.method = Method::get;
+        req.method = http_method::get;
 #endif
 
         SoupMessageHeaders *hdrs = nullptr;
@@ -127,19 +128,19 @@ namespace alwf
         }
 #endif
 
-        Router::route_store *store = nullptr;
+        router::route_store *store = nullptr;
         switch (req.method)
         {
-            case Method::get:
+            case http_method::get:
                 store = &ctx->router->get;
                 break;
-            case Method::post:
+            case http_method::post:
                 store = &ctx->router->post;
                 break;
-            case Method::put:
+            case http_method::put:
                 store = &ctx->router->put;
                 break;
-            case Method::del:
+            case http_method::del:
                 store = &ctx->router->del;
                 break;
             default:
@@ -152,13 +153,13 @@ namespace alwf
         auto it = store->find(req.path);
         if (it != store->end())
         {
-            IResponse *res = nullptr;
+            http_response *res = nullptr;
             try
             {
                 res = it->second(req);
                 if (!res) res = emit_error(req, "Route handler returned null response");
             }
-            catch (const std::exception &e)
+            catch (const acul::std_exception &e)
             {
                 res = emit_error(req, e.what());
             }
@@ -193,7 +194,7 @@ namespace alwf
 
     static void on_js_message(WebKitUserContentManager *mgr, WebKitJavascriptResult *result, gpointer)
     {
-        assert(ctx && ctx->handler_router);
+        ACUL_ASSERT(ctx && ctx->handler_router);
         JSCValue *value = webkit_javascript_result_get_js_value(result);
         if (!jsc_value_is_string(value)) return;
         char *json_str = jsc_value_to_string(value);

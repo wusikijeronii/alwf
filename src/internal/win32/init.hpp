@@ -11,10 +11,10 @@ namespace alwf
     // ----------------------------------------------------
     // WebMessageHandler
     // ----------------------------------------------------
-    class WebMessageHandler final : public ICoreWebView2WebMessageReceivedEventHandler
+    class web_message_handler final : public ICoreWebView2WebMessageReceivedEventHandler
     {
     public:
-        WebMessageHandler() : _refCount(1) {}
+        web_message_handler() : _refCount(1) {}
 
         HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2 *sender,
                                          ICoreWebView2WebMessageReceivedEventArgs *args) override;
@@ -35,10 +35,10 @@ namespace alwf
     // ----------------------------------------------------
     // WebResourceRequestedHandler
     // ----------------------------------------------------
-    class WebResourceRequestedHandler : public ICoreWebView2WebResourceRequestedEventHandler
+    class web_resource_requested_handler : public ICoreWebView2WebResourceRequestedEventHandler
     {
     public:
-        WebResourceRequestedHandler() : _refCount(1) {}
+        web_resource_requested_handler() : _refCount(1) {}
 
         HRESULT STDMETHODCALLTYPE Invoke(ICoreWebView2 *sender,
                                          ICoreWebView2WebResourceRequestedEventArgs *args) override;
@@ -69,10 +69,10 @@ namespace alwf
     // ----------------------------------------------------
     // WebView2ControllerHandler
     // ----------------------------------------------------
-    class WebView2ControllerHandler final : public ICoreWebView2CreateCoreWebView2ControllerCompletedHandler
+    class webview_controller_handler final : public ICoreWebView2CreateCoreWebView2ControllerCompletedHandler
     {
     public:
-        WebView2ControllerHandler(HWND hwnd, uint64_t generation) : _hwnd(hwnd), _generation(generation), _refCount(1)
+        webview_controller_handler(HWND hwnd, uint64_t generation) : _hwnd(hwnd), _generation(generation), _refCount(1)
         {
         }
 
@@ -95,10 +95,10 @@ namespace alwf
     // ----------------------------------------------------
     // WebView2EnvHandler
     // ----------------------------------------------------
-    class WebView2EnvHandler final : public ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler
+    class webview_environment_handler final : public ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler
     {
     public:
-        WebView2EnvHandler(HWND hwnd, uint64_t generation) : _hwnd(hwnd), _generation(generation), _refCount(1) {}
+        webview_environment_handler(HWND hwnd, uint64_t generation) : _hwnd(hwnd), _generation(generation), _refCount(1) {}
 
         HRESULT STDMETHODCALLTYPE Invoke(HRESULT result, ICoreWebView2Environment *env) override;
         ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&_refCount); }
