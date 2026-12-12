@@ -1,6 +1,6 @@
 #include "framework.hpp"
 #include <acul/assert.hpp>
-#include <acul/io/fs/path.hpp>
+#include <acul/io/path.hpp>
 #include <acul/log.hpp>
 #include <acul/string/utils.hpp>
 
@@ -37,7 +37,7 @@ namespace alwf
 
     static http_response *build_response_from_buffer(const acul::string &path, acul::vector<char> &&buffer)
     {
-        acul::string ext = acul::fs::get_extension(path);
+        acul::string ext = acul::get_extension(path);
         if (!ext.empty() && ext[0] == '.') ext.erase(0, 1);
         for (char &c : ext) c = acul::to_lower(c);
 

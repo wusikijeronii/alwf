@@ -1,4 +1,4 @@
-#include <acul/io/fs/path.hpp>
+#include <acul/io/fs/file.hpp>
 #include <alwf/i18n.hpp>
 #include <alwf/alwf.hpp>
 #include <templates/api.hpp>
@@ -20,7 +20,7 @@ int main(int argc, char **argv)
     opt.width = 1200;
     opt.height = 800;
 
-    acul::path current_path = acul::fs::get_current_path();
+    acul::path current_path = acul::fs::get_executable_directory();
     // i18n (Actually not used in this example)
     const char *languages[] = {"en", "ru"};
     opt.languages = languages;
