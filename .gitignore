@@ -11,3 +11,4 @@ node_modules
 *.mo
 **/public/alwf.js
 example/hello_app
+tests/alwf_integration

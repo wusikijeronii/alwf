@@ -1,7 +1,8 @@
 #pragma once
+
 #include <WebView2.h>
 #include <acul/memory/alloc.hpp>
-#include <cstdint>
+#include <acul/scalars.hpp>
 #include <windows.h>
 #include <wrl.h>
 #include <wrl/client.h>
@@ -56,6 +57,7 @@ namespace alwf
             if (riid == IID_IUnknown || riid == IID_ICoreWebView2WebResourceRequestedEventHandler)
             {
                 *ppvObject = static_cast<ICoreWebView2WebResourceRequestedEventHandler *>(this);
+                AddRef();
                 return S_OK;
             }
             *ppvObject = nullptr;
@@ -72,7 +74,7 @@ namespace alwf
     class webview_controller_handler final : public ICoreWebView2CreateCoreWebView2ControllerCompletedHandler
     {
     public:
-        webview_controller_handler(HWND hwnd, uint64_t generation) : _hwnd(hwnd), _generation(generation), _refCount(1)
+        webview_controller_handler(HWND hwnd, u64 generation) : _hwnd(hwnd), _generation(generation), _refCount(1)
         {
         }
 
@@ -88,7 +90,7 @@ namespace alwf
 
     private:
         HWND _hwnd;
-        uint64_t _generation;
+        u64 _generation;
         ULONG _refCount;
     };
 
@@ -98,7 +100,7 @@ namespace alwf
     class webview_environment_handler final : public ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler
     {
     public:
-        webview_environment_handler(HWND hwnd, uint64_t generation) : _hwnd(hwnd), _generation(generation), _refCount(1) {}
+        webview_environment_handler(HWND hwnd, u64 generation) : _hwnd(hwnd), _generation(generation), _refCount(1) {}
 
         HRESULT STDMETHODCALLTYPE Invoke(HRESULT result, ICoreWebView2Environment *env) override;
         ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&_refCount); }
@@ -112,7 +114,7 @@ namespace alwf
 
     private:
         HWND _hwnd;
-        uint64_t _generation;
+        u64 _generation;
         ULONG _refCount;
     };
 } // namespace alwf

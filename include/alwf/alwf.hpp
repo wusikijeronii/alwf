@@ -1,5 +1,6 @@
 #pragma once
 
+#include <acul/disposal_queue.hpp>
 #include <acul/enum.hpp>
 #include <acul/functional/function.hpp>
 #include <acul/hash/hashmap.hpp>
@@ -15,23 +16,62 @@ namespace alwf
         get,
         post,
         put,
-        del
+        del,
+        unsupported
     };
 
     struct http_request
     {
-        http_method method;
+        http_method method = http_method::get;
         acul::string path;
         acul::string query;
         acul::string body;
-        void *request_ctx;
+        void *request_ctx = nullptr;
 
         acul::string get_header(const ACUL_NATIVE_CHAR *header) const;
+    };
+
+    enum class http_status : u16
+    {
+        ok = 200,
+        created = 201,
+        accepted = 202,
+        no_content = 204,
+        bad_request = 400,
+        unauthorized = 401,
+        forbidden = 403,
+        not_found = 404,
+        method_not_allowed = 405,
+        conflict = 409,
+        payload_too_large = 413,
+        unsupported_media_type = 415,
+        unprocessable_content = 422,
+        internal_server_error = 500,
+        not_implemented = 501,
+        service_unavailable = 503
+    };
+
+    class http_headers
+    {
+    public:
+        struct entry
+        {
+            acul::string name, value;
+        };
+        bool set(const acul::string &name, const acul::string &value);
+        bool add(const acul::string &name, const acul::string &value);
+        acul::string get(const acul::string &name) const;
+        const acul::vector<entry> &entries() const { return _entries; }
+
+    private:
+        acul::vector<entry> _entries;
     };
 
     class http_response
     {
     public:
+        http_status status = http_status::ok;
+        http_headers headers;
         const char *content_type;
 
         virtual ~http_response() = default;
@@ -121,6 +161,9 @@ namespace alwf
         size_t size() const override { return json.size(); }
     };
 
+    http_json_response *json_error(http_status status, const char *message);
+    http_response *no_content();
+
     using event_handler = acul::function<void(const rapidjson::Value &)>;
     using route_handler = acul::function<http_response *(const http_request &)>;
 
@@ -138,7 +181,7 @@ namespace alwf
 
     struct window_flags_scope
     {
-        enum enum_type : uint32_t
+        enum enum_type : u32
         {
             decorated = 1u << 0,
             resizable = 1u << 1,
@@ -190,5 +233,10 @@ namespace alwf
     void set_window_size(int width, int height);
     void set_window_title(const acul::string &title);
     void shutdown();
+    // Stop producers before shutdown. Pending callbacks are discarded on shutdown.
+    acul::disposal_queue &get_disposal_queue();
+    // Wake the UI loop after submitting work. One request per batch is sufficient.
+    void mark_host_refresh_request();
+    // UI thread only.
     void send_json_to_frontend(const rapidjson::Value &json);
 } // namespace alwf

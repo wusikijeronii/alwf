@@ -39,10 +39,7 @@ add_compile_options(
     "$<$<CONFIG:Release>:-O3;-DNDEBUG;-fomit-frame-pointer>"
 )
 
-if(DEFINED APP_LIB_DIR)
-    set(alwf_app_lib_dir_was_defined TRUE)
-else()
-    set(alwf_app_lib_dir_was_defined FALSE)
+if(NOT DEFINED APP_LIB_DIR)
     set(APP_LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/lib/${CMAKE_SYSTEM_NAME})
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${APP_LIB_DIR})
     set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${APP_LIB_DIR})
@@ -237,7 +234,7 @@ if(WIN32)
 endif(WIN32)
 
 # Frontend
-if(NOT DEFINED ALWF_FRONTEND_DISABLE)
+if(NOT ALWF_FRONTEND_DISABLE)
     set(ALFW_JS_SRC "${CMAKE_CURRENT_LIST_DIR}/src/alwf.js")
     if(DEFINED ALWF_JS_OUTPUT)
         set(ALFW_JS_DST "${ALWF_JS_OUTPUT}")
@@ -311,13 +308,13 @@ target_link_libraries(${PROJECT_NAME} PRIVATE acul umbf ${Intl_LIBRARIES})
 target_compile_definitions(${PROJECT_NAME} PRIVATE ALWF_STATIC_ASSETS_NAME="${ALWF_STATIC_ASSETS_NAME}")
 
 if(WIN32)
-    target_link_libraries(${PROJECT_NAME} PRIVATE shlwapi awin)
+    target_link_libraries(${PROJECT_NAME} PRIVATE shlwapi shell32 awin)
     target_include_directories(${PROJECT_NAME} PRIVATE "${ALWF_WEBVIEW2_INCLUDE_DIR}")
     target_link_libraries(${PROJECT_NAME} PRIVATE "${ALWF_WEBVIEW2_LOADER_LIB}")
 else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK3 REQUIRED gtk+-3.0)
-    pkg_search_module(WebKit2 REQUIRED webkit2gtk-4.1 webkit2gtk-4.0)
+    pkg_search_module(WebKit2 REQUIRED webkit2gtk-4.1>=2.40 webkit2gtk-4.0>=2.40)
 
     target_link_libraries(${PROJECT_NAME} PRIVATE ${GTK3_LIBRARIES} ${WebKit2_LIBRARIES})
     target_include_directories(${PROJECT_NAME} PRIVATE ${GTK3_INCLUDE_DIRS} ${WebKit2_INCLUDE_DIRS})
@@ -333,12 +330,9 @@ set_target_properties(${PROJECT_NAME}
 
 # Manifest & config
 if(WIN32)
-    if(alwf_app_lib_dir_was_defined)
-        get_filename_component(alwf_webview2_output_dir "${APP_LIB_DIR}" ABSOLUTE
-            BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
-    else()
-        get_target_output_dir("${PROJECT_NAME}" alwf_webview2_output_dir)
-    endif()
+    # The loader DLL and its side-by-side manifest must share a directory.
+    get_filename_component(alwf_webview2_output_dir "${APP_LIB_DIR}" ABSOLUTE
+        BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
 
     set(alwf_webview2_output_path "${alwf_webview2_output_dir}/WebView2Loader.dll")
     normalize_variable_name("${PROJECT_NAME}_webview2_loader_copy" alwf_webview2_copy_target_name)

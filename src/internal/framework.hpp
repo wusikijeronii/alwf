@@ -25,6 +25,21 @@ namespace alwf
 
     http_response *load_static_file(const acul::string &path);
 
+    struct response_result
+    {
+        http_response *response;
+        acul::unique_ptr<http_response> owner;
+        explicit response_result(http_response *res, bool cached = false) : response(res), owner(cached ? nullptr : res)
+        {
+        }
+    };
+
+    http_method parse_method(const char *method);
+    response_result dispatch_request(const http_request &req);
+    const char *reason_phrase(http_status status);
+    void dispatch_message(const char *json);
+    void deliver_message(const acul::string &json);
+
     void parse_request_url(const acul::string &uri, http_request &request);
 
     using file_cache = acul::hashmap<acul::string, acul::unique_ptr<http_response>>;

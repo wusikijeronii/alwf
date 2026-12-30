@@ -63,7 +63,9 @@ namespace alwf
     static http_response *build_static_error_response(const char *message)
     {
         LOG_ERROR("%s", message);
-        return acul::alloc<http_text_response>(message, "text/plain");
+        auto *res = acul::alloc<http_text_response>(message, "text/plain");
+        res->status = http_status::internal_server_error;
+        return res;
     }
 
     http_response *load_static_file_from_umlib(const acul::string &path)
@@ -82,9 +84,16 @@ namespace alwf
         struct restore_resolver
         {
             class umbf::registry::resolver *previous;
-            ~restore_resolver() { umbf::registry::resolver = previous; }
+            ~restore_resolver()
+            {
+                if (previous != umbf::registry::resolver) umbf::registry::resolver = previous;
+            }
         } restore{umbf::registry::resolver};
-        umbf::registry::resolver = &ctx->static_resolver;
+        // An application already using the default codec can read assets without
+        // changing the process-wide resolver while a worker decodes other files.
+        if (!restore.previous ||
+            restore.previous->get_segment_codec(UMBF_SEGMENT_COMPRESSED) != &umbf::registry::segment_compress_codec)
+            umbf::registry::resolver = &ctx->static_resolver;
         auto result = umbf::read_block(ctx->static_map, node->index, segment, payload);
         if (!result.success() || payload.signature != umbf::sign_block::raw)
             return build_static_error_response("failed to read static asset data from umlib");

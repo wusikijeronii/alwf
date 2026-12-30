@@ -1,3 +1,4 @@
+#include <acul/cstring.hpp>
 #include <acul/log.hpp>
 #include <acul/task.hpp>
 #include <alwf/alwf.hpp>
@@ -9,16 +10,76 @@
 
 namespace alwf
 {
+    void send_json_to_frontend(const rapidjson::Value &json)
+    {
+        rapidjson::StringBuffer buf;
+        rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
+        if (json.Accept(writer)) deliver_message(acul::string(buf.GetString(), buf.GetSize()));
+    }
+
+    void dispatch_message(const char *json)
+    {
+        if (!ctx || !ctx->handler_router || !json) return;
+        rapidjson::Document doc;
+        doc.Parse(json);
+        if (doc.HasParseError() || !doc.IsObject() || !doc.HasMember("handler") || !doc["handler"].IsString()) return;
+        const auto &key = doc["handler"];
+        acul::string name(key.GetString(), key.GetStringLength());
+        if (name.empty() || acul::memchr(name.c_str(), 0, name.size())) return;
+        auto it = ctx->handler_router->find(name);
+        if (it == ctx->handler_router->end()) return;
+        try
+        {
+            it->second(doc);
+        }
+        catch (...)
+        {
+            LOG_ERROR("ALWF message handler failed");
+        }
+    }
+
     static struct runtime
     {
         ALWF_PLATFORM_WINDOW *window = nullptr;
 #ifdef _WIN32
         acul::events::dispatcher ed;
         bool window_library_initialized = false;
+#else
+        GSource *queue_source = nullptr;
 #endif
+        acul::disposal_queue dq;
         acul::task::service_dispatch sd;
         acul::log::log_service *logsvc = nullptr;
     } *rt = nullptr;
+
+    acul::disposal_queue &get_disposal_queue() { return rt->dq; }
+
+    void mark_host_refresh_request()
+    {
+        if (!rt) return;
+#ifdef _WIN32
+        awin::push_empty_event();
+#else
+        if (rt->queue_source) g_source_set_ready_time(rt->queue_source, 0);
+#endif
+    }
+
+    static void flush_queue()
+    {
+        while (!rt->dq.is_empty())
+        {
+            try
+            {
+                rt->dq.flush();
+            }
+            catch (...)
+            {
+                LOG_ERROR("ALWF disposal queue callback failed");
+                // A throwing main-queue callback remains in its batch. Do not retry it forever.
+                if (!rt->dq.is_main_queue_empty()) rt->dq.discard();
+            }
+        }
+    }
 
     static void setup_i18n(const options &opt)
     {
@@ -175,6 +236,21 @@ namespace alwf
             init_web_view(w);
 #endif
 
+#ifndef _WIN32
+            // A persistent source coalesces wakeups without polling or reentering flush.
+            static GSourceFuncs funcs{nullptr,
+                                      nullptr,
+                                      [](GSource *source, GSourceFunc, gpointer) -> gboolean {
+                                          g_source_set_ready_time(source, -1);
+                                          flush_queue();
+                                          return G_SOURCE_CONTINUE;
+                                      },
+                                      nullptr,
+                                      nullptr,
+                                      nullptr};
+            rt->queue_source = g_source_new(&funcs, sizeof(GSource));
+            g_source_attach(rt->queue_source, nullptr);
+#endif
             LOG_INFO("alwf inited successfully");
         }
         catch (...)
@@ -189,7 +265,11 @@ namespace alwf
         LOG_INFO("run main loop");
 #ifdef _WIN32
         ALWF_PLATFORM_WINDOW *w = rt->window;
-        while (w && !w->ready_to_close()) awin::wait_events();
+        while (w && !w->ready_to_close())
+        {
+            awin::wait_events();
+            if (!w->ready_to_close()) flush_queue();
+        }
 #else
         g_signal_connect(rt->window, "destroy", G_CALLBACK(gtk_main_quit), nullptr);
         gtk_widget_show_all(rt->window);
@@ -276,6 +356,14 @@ namespace alwf
     {
         if (!rt) return;
         LOG_INFO("shutdown alwf");
+#ifndef _WIN32
+        if (rt->queue_source)
+        {
+            g_source_destroy(rt->queue_source);
+            g_source_unref(rt->queue_source);
+        }
+#endif
+        rt->dq.discard();
         destroy_platform();
 #ifdef _WIN32
         if (rt->window)

@@ -11,6 +11,12 @@ int main(int argc, char **argv)
     router.get["/"] = [](const alwf::http_request &) { return acul::alloc<alwf::http_text_response>(ahtt::start::render()); };
     router.get["/api"] = [](const alwf::http_request &) { return acul::alloc<alwf::http_text_response>(ahtt::api::render()); };
 
+    router.get["/api/health"] = [](const alwf::http_request &) {
+        auto *response = acul::alloc<alwf::http_json_response>(R"({"ready":true})");
+        response->headers.set("Cache-Control", "no-store");
+        return response;
+    };
+
     alwf::handler_router api_router;
     api_router.emplace("api-demo", api_message);
 
